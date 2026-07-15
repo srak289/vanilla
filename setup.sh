@@ -38,6 +38,7 @@ function mklinks() {
     ln -sf ${VANILLA}/foot ${CONFIG}
     ln -sf ${VANILLA}/nvim ${CONFIG}
     ln -sf ${VANILLA}/sway ${CONFIG}
+    ln -sf ${VANILLA}/swayimg ${CONFIG}
     ln -sf ${VANILLA}/wezterm ${CONFIG}
     ln -sf ${VANILLA}/bash/rc ${BASHRC}
     ln -sf ${VANILLA}/bash/alias ${BASH_ALIAS}
