@@ -1,7 +1,7 @@
 -- MONITORS
 hl.monitor({
   output   = "eDP-1",
-  mode   = "1920x1200@47.96",
+  mode   = "1920x1080@48.03",
   position = "auto",
   vrr = 1,
   scale  = 1,
