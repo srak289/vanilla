@@ -114,11 +114,52 @@ function vanilla::find() {
 }
 
 function vanilla::tree() {
-    function leaf() {
-        echo "leaf"
-    }
-    CHARS=("│" "├" "└" "─")
-    echo "tree"
+    local indent="${2:-}"
+    local dir="${1:-.}"
+    
+    # Handle the root directory presentation on the first call
+    if [ -z "$indent" ]; then
+        echo "$dir"
+    fi
+
+    # Check if the directory is accessible
+    if [ ! -d "$dir" ] || [ ! -r "$dir" ]; then
+        return
+    fi
+
+    # Read directory contents into an array natively (ignores . and ..)
+    local files=()
+    local f
+    for f in "$dir"/* "$dir"/.*; do
+        # Prevent matching literal globs if empty, and skip . and ..
+        [ -e "$f" ] || continue
+        [ "${f##*/}" = "." ] && continue
+        [ "${f##*/}" = ".." ] && continue
+        files+=("$f")
+    done
+
+    local count=${#files[@]}
+    local i=0
+
+    for f in "${files[@]}"; do
+        ((i++))
+        
+        # Decide which branch character to use based on position
+        local pointer="├── "
+        local next_indent="$indent│   "
+        if [ $i -eq $count ]; then
+            pointer="└── "
+            next_indent="$indent    "
+        fi
+
+        # Print the current item
+        echo "${indent}${pointer}${f##*/}"
+
+        # Recursively dive into directories
+        if [ -d "$f" ] && [ ! -L "$f" ]; then
+            vanilla::tree "$f" "$next_indent"
+        fi
+    done
 }
 
 function vanilla::agent_roulette() {

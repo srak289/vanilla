@@ -45,9 +45,9 @@ alias arou='vanilla::agent_roulette'
 
 alias ls='ls --color=auto'
 if tp bat; then
-    alias cat='bat'
-    alias c='bat'
-    alias b='bat'
+    alias cat='bat -p'
+    alias c='bat -p'
+    alias b='bat -p'
 else
     alias c='cat'
     alias b='cat'

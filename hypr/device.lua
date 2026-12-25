@@ -9,6 +9,7 @@ hl.monitor({
 hl.monitor({
   output   = "DP-6",
   mode   = "5120x1440@59.98",
+  --mode   = "3840x2160@60.00",
   position = "0x0",
   vrr = 1,
   scale  = 1,

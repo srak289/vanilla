@@ -1,0 +1,18 @@
+set nu rnu ai aw laststatus=2 expandtab wildmenu ts=4 sw=4
+syntax on
+
+let g:mapleader=" "
+
+nnoremap <leader>h :bp<cr>
+nnoremap <leader>j :bw<cr>
+nnoremap <leader>k :ls<cr>
+nnoremap <leader>l :bn<cr>
+
+nnoremap <leader>w :w<cr>
+nnoremap <leader>W :wqa!<cr>
+nnoremap <leader>q :q<cr>
+nnoremap <leader>Q :qa!<cr>
+
+nnoremap <leader>m :!make<cr>
+
+inoremap jk <esc>

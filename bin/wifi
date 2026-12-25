@@ -1,0 +1,318 @@
+#!/usr/bin/bash
+
+set -euE -o pipefail
+
+declare FATAL='\033[1;31m'
+declare RED='\033[0;31m'
+declare YELLOW='\033[1;33m'
+declare GREEN='\033[0;32m'
+declare BLUE='\033[1;34m'
+declare CYAN='\033[1;36m'
+declare NC='\033[0m'
+
+declare SCRIPTNAME=$(basename $0)
+SCRIPTNAME=${SCRIPTNAME//\.*}
+declare SCRIPTVARNAME=${SCRIPTNAME//[ -]/_}
+declare -n SCRIPT_DEBUGVAR=${SCRIPTVARNAME^^}_DEBUG
+declare -n SCRIPT_LOGFILEVAR=${SCRIPTVARNAME^^}_LOGFILE
+
+if [[ ! -v SCRIPT_DEBUGVAR ]]; then
+    declare -i DEBUG=0
+else
+    declare -i DEBUG=$SCRIPT_DEBUGVAR
+fi
+if [[ ! -v SCRIPT_LOGFILEVAR ]]; then
+    mkdir -p /tmp/${SCRIPTVARNAME,,} 2>/dev/null || true
+    declare LOGFILE=$(mktemp "/tmp/${SCRIPTVARNAME,,}/${SCRIPTVARNAME,,}.XXXX.log")
+else
+    mkdir -p $(dirname ${SCRIPT_LOGFILEVAR}) 2>/dev/null || true
+    declare LOGFILE=${SCRIPT_LOGFILEVAR}
+fi
+
+timestamp() {
+    echo "$(date +'%F %T')"
+}
+
+# eventually we could do ms precision with EPOCHREALTIME or the %N flag to date
+# just have to be careful because EPOCHREALTIME is only BASH >=5.0 and %N flag
+# is not available on all date versions
+
+log() {
+    TIME=$(timestamp)
+    LEVEL=$1; shift
+    COLOR=$1; shift
+    COLOR_TEXT="${TIME} ${COLOR}${LEVEL}${NC}\t$*"
+    TEXT="${TIME} ${LEVEL}\t$*"
+    echo -e ${COLOR_TEXT} 1>&2
+    if [[ "${LOGFILE}" != "/dev/null" ]]; then
+        echo -e ${TEXT} >> ${LOGFILE}
+    fi
+}
+
+log::debug() {
+	if [[ ${DEBUG} -eq 1 ]]; then
+        log '[DEBUG]:' ${CYAN} $*
+	fi
+}
+
+log::info() {
+    log '[INFO]:' ${BLUE} $*
+}
+
+log::ok() {
+    log '[OK]:' ${GREEN} $*
+}
+
+log::warn() {
+    log '[WARN]:' ${YELLOW} $*
+}
+
+log::error() {
+    log '[ERROR]:' ${RED} $*
+}
+
+log::fatal() {
+    log '[FATAL]:' ${FATAL} $*
+}
+
+log::traperr() {
+    declare -i EXIT_CODE=$?
+    declare LINE_NO=${BASH_LINENO[0]}
+    declare CMD=${BASH_COMMAND}
+    declare SCRIPT=${BASH_SOURCE[1]}
+    log::fatal ${SCRIPT} ${CMD} "Exited with ${EXIT_CODE} at line ${LINE_NO}"
+    exit ${EXIT_CODE}
+}
+
+log::die() {
+    log::fatal $1
+    exit ${2:-1}
+}
+
+trap log::traperr ERR
+
+log::debug "Logfile is ${LOGFILE}"
+log::debug "Debugging is ${DEBUG}"
+
+# ---
+
+stat::ok() {
+    echo -e "${GREEN}[+]${NC}:\t${1}"
+}
+
+stat::warn() {
+    echo -e "${YELLOW}[-]${NC}:\t${1}"
+}
+
+stat::err() {
+    echo -e "${RED}[x]${NC}:\t${1}"
+}
+
+# ---
+
+vanilla::binwhich() {
+    log::debug "call vanilla::binwhich"
+    if [[ ! -x /usr/bin/which ]]; then
+        # we use which not whereis because whereis does not return an error
+        # code if it does not find the thing so we would have to parse the output
+        log::warn "'which' is not available; returning false searching for command $1"
+        return 1
+    fi
+
+    if [[ $# -ne 1 ]]; then
+        log::die "Missing argument to vanilla::binwhich"
+    fi
+
+    # if you use declare here the $? check will fail because declare returns 0
+    CMD=$(which $1 2>/dev/null)
+
+    if [[ $? -eq 1 ]]; then
+        log::debug "$1 does not exist on system"
+        return 1
+    fi
+
+    if [[ -x $CMD ]]; then
+        log::debug "$CMD is executable"
+        return 0
+    fi
+
+    log::debug "$CMD is not executable"
+    return 1
+}
+
+vanilla::binfind() {
+    log::debug "call vanilla::binfind"
+    log::info "Searching /usr for $1"
+    declare CMD=$(find /usr -name $1 -type f -perm 0755 2>/dev/null || true)
+    echo $CMD
+}
+
+vanilla::sudo() {
+    if vanilla::binwhich doas; then
+        echo doas
+        return 0
+    fi
+
+    if vanilla::binwhich sudo; then
+        echo sudo
+        return 0
+    fi
+
+    log::die "Unable to find privesc"
+}
+
+# ---
+
+LOCALDIR="$HOME/.local"
+CONFFILE="$LOCALDIR/etc/wpa_supplicant/wpa_supplicant-wlan0.conf"
+LOGFILE="$LOCALDIR/var/log/wpa_supplicant/wpa_supplicant.log"
+PIDFILE="$LOCALDIR/run/wpa_supplicant.pid"
+
+for F in $LOGFILE $CONFFILE $PIDFILE $LOCALDIR; do
+    if [[ ! -d $(dirname $F) ]]; then
+        log::debug "Creating dir $(dirname $F)"
+        mkdir -p $(dirname $F)
+    fi
+done
+
+log::debug "Finished startup"
+
+wifi::up() {
+    if [[ -f $PIDFILE ]]; then
+        log::die "There is a pidfile for $(cat $PIDFILE) try reset if you really want"
+    fi
+    $(vanilla::sudo) wpa_supplicant -f $LOGFILE -i wlan0 -c $CONFFILE -B -P $PIDFILE || log::die "Failed to start wpa_supplicant"
+    log::info "Started wpa_supplicant process: $(cat $PIDFILE)"
+}
+
+wifi::down() {
+    if [[ ! -f $PIDFILE ]]; then
+        log::die "No pid file $PIDFILE. Is wpa_supplicant running?"
+    fi
+    PID=$(cat $PIDFILE)
+    if [[ -z $PID ]]; then
+        log::die "No pid in $PIDFILE."
+    fi
+    if ps -h $PID &> /dev/null; then
+        log::info "Killing PID $PID"
+        $(vanilla::sudo) kill $PID
+    fi
+    rm -f $PIDFILE
+}
+
+wifi::reset() {
+    wifi::down
+    wifi::up
+}
+
+wifi::edit() {
+    if [[ ! -v EDITOR ]]; then
+        read -p "Please tell me which editor I should invoke: " EDITOR
+    fi
+    $EDITOR $CONFFILE
+}
+
+wifi::connect() {
+    read -p "Network SSID: " SSID
+    read -p "Network Passphrase: " PASS
+    if [[ -z $PASS ]]; then
+        cat <<EOF >> $CONFFILE
+network={
+    ssid="$SSID"
+    scan_ssid=1
+    key_mgmt=NONE
+}
+EOF
+    else
+        wpa_passphrase "$SSID" "$PASS" >> $CONFFILE
+    fi
+}
+
+wifi::preflight() {
+    if ! vanilla::binwhich wpa_supplicant; then
+        echo "wpa_supplicant is not on your PATH: $PATH"
+        exit 1
+    fi
+}
+
+wifi::status() {
+    if [[ ! -f $PIDFILE ]]; then
+        stat::err "No pid file $PIDFILE. wpa_supplicant not running."
+        return 0
+    fi
+    PID=$(cat $PIDFILE)
+    if [[ ! -z $PID ]]; then
+        stat::ok "wpa_supplicant running: $PID"
+    else
+        stat::warn "wpa_supplicant not running"
+    fi
+}
+
+wifi::add() {
+    read -p "SSID: " SSID
+    read -p "PSK: " PSK
+    if [[ -z "$PSK" ]]; then
+        cat <<EOF >> $CONFFILE
+network={
+    ssid=$SSID
+    scan_ssid=1
+    key_mgmt=NONE
+}
+EOF
+    else
+        wpa_passphrase $SSID $PSK >> $CONFFILE
+    fi
+}
+
+wifi::log() {
+    less $LOGFILE
+}
+
+wifi::help() {
+    cat <<EOF
+Wifi Tool
+
+Usage:
+
+\$ wifi
+    remove                  -- remove the installed wifi script and directories
+    up                      -- activate the wpa_supplicant daemon
+    down                    -- deactivate the wpa_supplicant daemon
+    edit                    -- invoke an editor on the configuration file
+    reset                   -- reset the wpa_supplicant daemon
+    status                  -- report status
+    add                     -- add a new connection
+    log                     -- see the wpa_supplicant log
+    update                  -- update the tool
+    connect                 -- add a new connection
+
+To enable script debug output set '${!SCRIPT_DEBUGVAR}'
+To set a custom script logfile set '${!SCRIPT_LOGFILEVAR}'
+
+To disable the preflight check \`touch $NOPREFLIGHT\`
+
+EOF
+
+}
+
+if [[ $# -eq 0 ]]; then
+    wifi::help
+    exit 0
+fi
+
+while [[ $# -gt 0 ]]; do
+    case ${1:-} in
+        up|down|edit|reset|remove|status|update|log|connect)
+            CALL=wifi::$1
+            shift
+        ;;
+        *)
+            CALL=wifi::help
+            shift
+        ;;
+    esac
+done
+
+log::debug "Calling '$CALL' with args ${ARGS[*]}"
+wifi::preflight
+$CALL ${ARGS[@]}

@@ -3,13 +3,12 @@ return {
   lazy = false,
   build = ":TSUpdate",
   depth = 1,
-  tag = "v0.9.3",
+  tag = "v0.10.0",
   opts = {
     ensure_installed = {
       "c",
       "lua",
       "markdown",
-      "markdown_inline",
       "python",
       "rust",
       "yaml",

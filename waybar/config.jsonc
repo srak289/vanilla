@@ -26,8 +26,8 @@
   },
 
   "wireplumber#sink": {
-      "format": "{volume}% {icon}",
-      "format-muted": "   Muted",
+      "format": "🔈 {volume}% {icon}",
+      "format-muted": "🔇   Muted",
       "on-click": "helvum",
       "format-icons": ["", "", ""],
       "scroll-step": 5
@@ -35,8 +35,8 @@
 
   "wireplumber#source": {
       "node-type": "Audio/Source",
-      "format": "{volume}% {icon}",
-      "format-muted": "   Muted",
+      "format": "🎤 {volume}% {icon}",
+      "format-muted": "🎤   Muted",
       "scroll-step": 5
   },
 
@@ -48,16 +48,16 @@
 
   "battery": {
     "format": "{capacity}%",
-    "format-charging": " {capacity}%",
-    "format-full": "  {capacity}%"
+    "format-charging": "⚡ {capacity}%",
+    "format-full": "🔌 {capacity}%"
   },
 
   "cpu": {
-    "format": "  {usage}%"
+    "format": "⭐  {usage}%"
   },
 
   "memory": {
-    "format": "💾  {used}%"
+    "format": "💾  {percentage}% 📜 {swapPercentage}%"
   },
 
   "tray": {
